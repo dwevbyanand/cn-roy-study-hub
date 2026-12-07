@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   Library,
   ClipboardList,
+  ShoppingBag,
 } from 'lucide-react'
 
 const modules = [
@@ -25,6 +26,12 @@ const modules = [
     icon: Youtube,
     path: '/studio/lectures',
   },
+  {
+  title: 'Playlists',
+  description: 'Add, edit and organize YouTube playlists.',
+  icon: Youtube,
+  path: '/studio/playlists',
+},
   {
     title: 'GA Solutions',
     description: 'Manage graded assignment solutions by subject and week.',
@@ -48,6 +55,12 @@ const modules = [
     description: 'Create and manage courses and subjects.',
     icon: GraduationCap,
     path: '/studio/courses',
+  },
+  {
+    title: 'Store',
+    description: 'List paid notes and courses with their checkout links.',
+    icon: ShoppingBag,
+    path: '/studio/store',
   },
   {
     title: 'Students',
@@ -74,7 +87,7 @@ export function Studio() {
         {modules.map(({ title, description, icon: Icon, path }) => (
           <Link
             to={path}
-            className="resource-card studio-module"
+            className="resource-card cobalt studio-module"
             key={title}
           >
             <div className="studio-module-top">

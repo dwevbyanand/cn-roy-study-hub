@@ -10,6 +10,9 @@ import {
   ExternalLink,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
+import { degrees, paperExams } from '../lib/constants'
+import { subjectsFor } from '../lib/syllabus'
+import { canonicalSubject } from '../lib/resources'
 
 type ResourceType = 'note' | 'past_paper' | 'course'
 
@@ -31,6 +34,9 @@ type Resource = {
   url: string | null
   file_path: string | null
   week: number | null
+  exam?: string | null
+  bundle?: boolean | null
+  download_count?: number | null
 }
 
 const settings = {
@@ -64,7 +70,9 @@ export function StudioResourceManager({
 
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [subjectId, setSubjectId] = useState('')
+  const [subjectName, setSubjectName] = useState('')
+  const [exam, setExam] = useState('')
+  const [bundle, setBundle] = useState(false)
   const [degree, setDegree] = useState('ds')
   const [url, setUrl] = useState('')
   const [week, setWeek] = useState('')
@@ -112,19 +120,21 @@ export function StudioResourceManager({
     void loadItems()
   }, [type])
 
-  const availableSubjects = subjects.filter(
-    subject => subject.degree === degree
-  )
-
-  const selectedSubject = subjects.find(
-    subject => subject.id === subjectId
-  )
+  // Syllabus names for the degree, plus the current value if it is an older free-text name.
+  const subjectChoices = [
+    ...new Set([
+      ...subjectsFor(degree as 'ds' | 'mg' | 'both'),
+      ...(subjectName ? [subjectName] : []),
+    ]),
+  ].sort((a, b) => a.localeCompare(b))
 
   function resetForm() {
     setEditing(null)
     setTitle('')
     setDescription('')
-    setSubjectId('')
+    setSubjectName('')
+    setExam('')
+    setBundle(false)
     setDegree('ds')
     setUrl('')
     setWeek('')
@@ -146,15 +156,10 @@ export function StudioResourceManager({
     setWeek(item.week?.toString() || '')
     setFile(null)
 
-    const matchingSubject = subjects.find(
-      subject =>
-        subject.id === item.subject_id ||
-        (!item.subject_id &&
-          subject.name === item.subject &&
-          subject.degree === item.degree)
-    )
-
-    setSubjectId(matchingSubject?.id || '')
+    const linked = subjects.find(subject => subject.id === item.subject_id)
+    setSubjectName(canonicalSubject(linked?.name ?? item.subject))
+    setExam(item.exam || '')
+    setBundle(item.bundle === true)
 
     const input = document.getElementById(
       'resource-file'
@@ -201,16 +206,24 @@ export function StudioResourceManager({
         if (uploadError) throw uploadError
       }
 
+      // Keep the link to the subjects table when a subject with this name exists.
+      const linkedSubjectId =
+        subjects.find(
+          subject => subject.name === subjectName && subject.degree === degree,
+        )?.id ?? null
+
       const resourceData = {
         title: title.trim(),
         description: description.trim() || null,
-        subject_id: subjectId || null,
-        subject: selectedSubject?.name || null,
+        subject_id: linkedSubjectId,
+        subject: subjectName || null,
         degree,
         type,
         url: url.trim() || null,
         file_path: newFilePath || editing?.file_path || null,
-        week: type === 'note' && week ? Number(week) : null,
+        week: type === 'note' && week && !bundle ? Number(week) : null,
+        exam: type === 'past_paper' && exam ? exam : null,
+        bundle: type === 'note' ? bundle : false,
       }
 
       if (editing) {
@@ -312,11 +325,13 @@ export function StudioResourceManager({
 
       if (error) throw error
 
-      window.location.assign(data.signedUrl)
+      window.open(data.signedUrl, '_blank', 'noopener,noreferrer')
+      setMessage('')
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : 'Unable to open file.'
       )
+    } finally {
       setOpeningFile(null)
     }
   }
@@ -353,34 +368,52 @@ export function StudioResourceManager({
               value={degree}
               onChange={e => {
                 setDegree(e.target.value)
-                setSubjectId('')
+                setSubjectName('')
               }}
             >
-              <option value="ds">Data Science and Applications</option>
-              <option value="mg">Management and Data Science</option>
+              <option value="ds">{degrees.ds}</option>
+              <option value="mg">{degrees.mg}</option>
+              <option value="both">Both degrees</option>
             </select>
           </label>
 
           <label>
             Subject
             <select
-              value={subjectId}
-              onChange={e => setSubjectId(e.target.value)}
+              value={subjectName}
+              onChange={e => setSubjectName(e.target.value)}
             >
               <option value="">Select a subject (optional)</option>
-              {availableSubjects.map(subject => (
-                <option value={subject.id} key={subject.id}>
-                  {subject.name} — {
-                    subject.term === 'foundation_1'
-                      ? 'Foundation Term 1'
-                      : 'Foundation Term 2'
-                  }
-                </option>
+              {subjectChoices.map(name => (
+                <option value={name} key={name}>{name}</option>
               ))}
             </select>
           </label>
 
+          {type === 'past_paper' && (
+            <label>
+              Exam
+              <select value={exam} onChange={e => setExam(e.target.value)}>
+                <option value="">Not specified</option>
+                {Object.entries(paperExams).map(([key, label]) => (
+                  <option value={key} key={key}>{label}</option>
+                ))}
+              </select>
+            </label>
+          )}
+
           {type === 'note' && (
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={bundle}
+                onChange={e => setBundle(e.target.checked)}
+              />
+              Combined PDF for several weeks (Computational Thinking weeks 1–8, Management weeks 1–4)
+            </label>
+          )}
+
+          {type === 'note' && !bundle && (
             <label>
               Week number (optional)
               <input
@@ -460,11 +493,16 @@ export function StudioResourceManager({
 
         <div className="resource-grid">
           {items.map(item => (
-            <article className="resource-card" key={item.id}>
+            <article className="resource-card cobalt" key={item.id}>
               <h3>{item.title}</h3>
               <p>{item.subject || 'No subject'} · {item.degree}</p>
 
               {item.week && <p>Week {item.week}</p>}
+              {item.bundle && <p>Combined PDF</p>}
+              {item.exam && <p>{paperExams[item.exam as keyof typeof paperExams] ?? item.exam}</p>}
+              {type === 'note' && item.file_path && (
+                <p>{item.download_count ?? 0} downloads</p>
+              )}
               {item.description && <p>{item.description}</p>}
 
               {item.url && (
