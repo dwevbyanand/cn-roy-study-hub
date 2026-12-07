@@ -127,16 +127,41 @@ export function StudioPlaylists() {
     else await load()
   }
 
-  async function move(item: Playlist, direction: -1 | 1) {
-    if (!supabase) return
-    const index = items.findIndex(entry => entry.id === item.id)
-    const other = items[index + direction]
-    if (!other) return
-    const first = await supabase.from('study_playlists').update({ sort_order: other.sort_order }).eq('id', item.id)
-    const second = await supabase.from('study_playlists').update({ sort_order: item.sort_order }).eq('id', other.id)
-    if (first.error || second.error) setMessage(first.error?.message ?? second.error?.message ?? 'Could not reorder playlists.')
-    else await load()
+  
+async function move(item: Playlist, direction: -1 | 1) {
+  if (!supabase) return
+
+  const index = items.findIndex(entry => entry.id === item.id)
+  const targetIndex = index + direction
+
+  if (index === -1 || targetIndex < 0 || targetIndex >= items.length) {
+    return
   }
+
+  // Reorder the complete list in memory.
+  const reordered = [...items]
+  const [selected] = reordered.splice(index, 1)
+  reordered.splice(targetIndex, 0, selected)
+
+  setMessage('')
+
+  // Assign unique sequential positions.
+  for (const [sortOrder, playlist] of reordered.entries()) {
+    const { error } = await supabase
+      .from('study_playlists')
+      .update({ sort_order: sortOrder })
+      .eq('id', playlist.id)
+
+    if (error) {
+      setMessage(`Could not reorder playlists: ${error.message}`)
+      await load()
+      return
+    }
+  }
+
+  await load()
+}
+
 
   async function remove(item: Playlist) {
     if (!supabase || !window.confirm(`Delete playlist "${item.title}"?`)) return

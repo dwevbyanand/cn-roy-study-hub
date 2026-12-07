@@ -412,16 +412,20 @@ export function Calculators() {
               </div>
             )}
 
-            <div className="score-field">
-              {numberInput('End term', final, setFinal, 100, finalAbsent)}
-            </div>
-          </div>
+            {gradeTool === 'predict' && (
+  <div className="score-field">
+    {numberInput('End term', final, setFinal, 100, finalAbsent)}
+  </div>
+)}
 
-          {checkbox(
-            'I did not attend the end term',
-            finalAbsent,
-            setFinalAbsent,
-          )}
+         {gradeTool === 'predict' && (
+  checkbox(
+    'I did not attend the end term',
+    finalAbsent,
+    setFinalAbsent,
+  )
+)}
+          </div>
 
           {isPython && (
             <p className="muted">
@@ -579,7 +583,7 @@ export function Calculators() {
               targetResult.marks !== undefined ? (
                 <>
                   <strong>
-                    Minimum end-term marks: {targetResult.marks.toFixed(2)} / 100
+                    Minimum end-term marks: {(targetResult.marks / 100).toFixed(2)} / 100
                   </strong>
 
                   <p>

@@ -402,7 +402,9 @@ export function StudioResourceManager({
             </label>
           )}
 
-          {type === 'note' && (
+          {type === 'note' &&
+  ['Computational Thinking', 'Management Thought and Practice']
+    .includes(subjectName) && (
             <label className="check-row">
               <input
                 type="checkbox"
