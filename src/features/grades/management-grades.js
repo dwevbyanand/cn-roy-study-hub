@@ -58,7 +58,7 @@ export function predictManagementGrade(course, {eligibilityAverage, quizzes, fin
     base = Math.max(60 * final + 30 * bestQuiz, 45 * final + 25 * q1 + 30 * q2) / 100;
   }
   const appliedBonus = course.formula === 'statistics' && base >= 40 ? Math.min(bonus, 5) : 0;
-  const total = base + appliedBonus;
+  const total = Math.min(100, base + appliedBonus);
   const {letter, points} = managementGrades.find(grade => total >= grade.minimum);
   return {...result, total, base, gaa: course.level === diploma ? gaa : undefined, appliedBonus, letter, points, status: letter === 'U' ? 'Fail' : 'Pass'};
 }

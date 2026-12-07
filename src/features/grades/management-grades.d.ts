@@ -1,3 +1,4 @@
+import type { GradeInput, GradeResult } from './types'
 
 export interface ManagementGrade {
   minimum: number
@@ -20,11 +21,5 @@ export const managementFormulas: Record<string, string>
 
 export function predictManagementGrade(
   course: ManagementCourse,
-  input: {
-    eligibilityAverage: number
-    quizzes: (number | null)[]
-    final: number | null
-    gaa?: number | null
-    bonus?: number
-  }
-): Record<string, any>
+  input: GradeInput
+): GradeResult

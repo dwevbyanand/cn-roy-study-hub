@@ -10,6 +10,12 @@ import { supabase } from '../lib/supabase'
 
 type ResourceType = 'note' | 'past_paper' | 'course'
 
+type StudyLevel =
+  | 'foundation_1'
+  | 'foundation_2'
+  | 'diploma'
+  | 'degree'
+
 type Subject = {
   id: string
   name: string
@@ -33,16 +39,42 @@ type Resource = {
 const headings = {
   note: {
     title: 'Notes',
-    description: 'Browse study notes by degree, subject and week.',
+    description: 'Browse study notes by programme, level, subject and week.',
   },
   past_paper: {
     title: 'Past Papers',
-    description: 'Find previous-year question papers.',
+    description: 'Find previous-year question papers by programme and study level.',
   },
   course: {
     title: 'Courses',
     description: 'Explore courses and learning resources.',
   },
+}
+
+const studyLevels: { value: StudyLevel; label: string }[] = [
+  { value: 'foundation_1', label: 'Foundation Term 1' },
+  { value: 'foundation_2', label: 'Foundation Term 2' },
+  { value: 'diploma', label: 'Diploma' },
+  { value: 'degree', label: 'Degree' },
+]
+
+const programmes = [
+  { value: 'ds', label: 'Data Science and Applications' },
+  { value: 'mg', label: 'Management and Data Science' },
+]
+
+function termLabel(value: string): string {
+  return (
+    studyLevels.find(level => level.value === value)?.label ??
+    value
+  )
+}
+
+function programmeLabel(value: string): string {
+  return (
+    programmes.find(programme => programme.value === value)?.label ??
+    value
+  )
 }
 
 export function PublicResources({
@@ -52,8 +84,11 @@ export function PublicResources({
 }) {
   const [items, setItems] = useState<Resource[]>([])
   const [subjects, setSubjects] = useState<Subject[]>([])
+
   const [degree, setDegree] = useState('all')
+  const [studyLevel, setStudyLevel] = useState('all')
   const [subjectId, setSubjectId] = useState('all')
+
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -92,13 +127,13 @@ export function PublicResources({
       if (resourceResult.error) {
         setError(resourceResult.error.message)
       } else {
-        setItems(resourceResult.data || [])
+        setItems((resourceResult.data || []) as Resource[])
       }
 
       if (subjectResult.error) {
         setError(subjectResult.error.message)
       } else {
-        setSubjects(subjectResult.data || [])
+        setSubjects((subjectResult.data || []) as Subject[])
       }
 
       setLoading(false)
@@ -111,43 +146,74 @@ export function PublicResources({
     }
   }, [type])
 
-  const availableSubjects = useMemo(() => {
-    return subjects.filter(item =>
-      degree === 'all' || item.degree === degree
+  function getLinkedSubject(item: Resource): Subject | undefined {
+    if (item.subject_id) {
+      const linked = subjects.find(
+        subject => subject.id === item.subject_id
+      )
+
+      if (linked) return linked
+    }
+
+    // Backward compatibility for older resources without subject_id.
+    return subjects.find(
+      subject =>
+        subject.name === item.subject &&
+        subject.degree === item.degree
     )
-  }, [subjects, degree])
+  }
+
+  const availableSubjects = useMemo(() => {
+    return subjects.filter(subject => {
+      const matchesProgramme =
+        degree === 'all' || subject.degree === degree
+
+      const matchesLevel =
+        studyLevel === 'all' || subject.term === studyLevel
+
+      return matchesProgramme && matchesLevel
+    })
+  }, [subjects, degree, studyLevel])
 
   const visible = useMemo(() => {
+    const query = search.trim().toLowerCase()
+
     return items.filter(item => {
-      const matchesDegree =
+      const linkedSubject = getLinkedSubject(item)
+
+      const matchesProgramme =
         degree === 'all' || item.degree === degree
 
-      const selectedSubject = subjects.find(
-        subject => subject.id === subjectId
-      )
+      const matchesLevel =
+        studyLevel === 'all' ||
+        linkedSubject?.term === studyLevel
 
       const matchesSubject =
         subjectId === 'all' ||
         item.subject_id === subjectId ||
         (
           !item.subject_id &&
-          Boolean(selectedSubject) &&
-          item.subject === selectedSubject?.name &&
-          item.degree === selectedSubject?.degree
+          linkedSubject?.id === subjectId
         )
 
       const text = [
         item.title,
         item.subject || '',
         item.description || '',
+        linkedSubject?.name || '',
+        item.week ? `week ${item.week}` : '',
       ].join(' ').toLowerCase()
 
-      const matchesSearch =
-        text.includes(search.trim().toLowerCase())
+      const matchesSearch = text.includes(query)
 
-      return matchesDegree && matchesSubject && matchesSearch
+      return (
+        matchesProgramme &&
+        matchesLevel &&
+        matchesSubject &&
+        matchesSearch
+      )
     })
-  }, [items, degree, subjectId, search, subjects])
+  }, [items, subjects, degree, studyLevel, subjectId, search])
 
   async function openFile(item: Resource) {
     if (!supabase || !item.file_path) return
@@ -175,9 +241,7 @@ export function PublicResources({
   }
 
   function getSubjectName(item: Resource) {
-    const linkedSubject = subjects.find(
-      subject => subject.id === item.subject_id
-    )
+    const linkedSubject = getLinkedSubject(item)
 
     return linkedSubject?.name || item.subject || 'General resource'
   }
@@ -193,7 +257,7 @@ export function PublicResources({
 
       <div className="resource-filters">
         <label>
-          Degree
+          Programme
           <select
             value={degree}
             onChange={e => {
@@ -201,9 +265,33 @@ export function PublicResources({
               setSubjectId('all')
             }}
           >
-            <option value="all">All degrees</option>
-            <option value="ds">Data Science and Applications</option>
-            <option value="mg">Management and Data Science</option>
+            <option value="all">All programmes</option>
+            {programmes.map(programme => (
+              <option
+                key={programme.value}
+                value={programme.value}
+              >
+                {programme.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          Study Level
+          <select
+            value={studyLevel}
+            onChange={e => {
+              setStudyLevel(e.target.value)
+              setSubjectId('all')
+            }}
+          >
+            <option value="all">All study levels</option>
+            {studyLevels.map(level => (
+              <option key={level.value} value={level.value}>
+                {level.label}
+              </option>
+            ))}
           </select>
         </label>
 
@@ -214,13 +302,9 @@ export function PublicResources({
             onChange={e => setSubjectId(e.target.value)}
           >
             <option value="all">All subjects</option>
-            {availableSubjects.map(item => (
-              <option value={item.id} key={item.id}>
-                {item.name} — {
-                  item.term === 'foundation_1'
-                    ? 'Foundation Term 1'
-                    : 'Foundation Term 2'
-                }
+            {availableSubjects.map(subject => (
+              <option value={subject.id} key={subject.id}>
+                {subject.name} — {termLabel(subject.term)}
               </option>
             ))}
           </select>
@@ -263,18 +347,12 @@ export function PublicResources({
       {!loading && !error && visible.length > 0 && (
         <div className="resource-grid">
           {visible.map(item => {
-            const linkedSubject = subjects.find(
-              subject => subject.id === item.subject_id
-            )
+            const linkedSubject = getLinkedSubject(item)
 
             return (
               <article className="resource-card" key={item.id}>
                 <div className="eyebrow">
-                  {item.degree === 'ds'
-                    ? 'Data Science and Applications'
-                    : item.degree === 'mg'
-                      ? 'Management and Data Science'
-                      : item.degree}
+                  {programmeLabel(item.degree)}
                 </div>
 
                 <h3>{item.title}</h3>
@@ -283,9 +361,7 @@ export function PublicResources({
 
                 {linkedSubject && (
                   <p className="eyebrow">
-                    {linkedSubject.term === 'foundation_1'
-                      ? 'Foundation Term 1'
-                      : 'Foundation Term 2'}
+                    {termLabel(linkedSubject.term)}
                   </p>
                 )}
 

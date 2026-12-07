@@ -1,5 +1,9 @@
 import {managementFormulas, managementGrades, predictManagementGrade} from './management-grades.js';
 
+// Maximum SCT bonus for Programming in Python. 100 means "no separate cap".
+// Set this to the value in the current official IITM grading document.
+export const PYTHON_SCT_BONUS_MAX = 100;
+
 export const dataScienceCourses = [
   ['math', 'Mathematics for Data Science 1', 'MA1001', 'foundation'],
   ['english', 'English 1', 'HS1001', 'foundation'],
@@ -50,8 +54,8 @@ function predictPython(course,{eligibilityAverage,quizzes,final,finalAbsent,prog
   }
   if (final === null) return {...result,status:'Enter an end term score or mark it as missed'};
   const base = (15*(quizzes[0]??0)+40*final+25*best+20*Math.min(pe1,pe2))/100;
-  const appliedBonus = sct ? bonus ?? 0 : 0;
-  const total = base+appliedBonus;
+  const appliedBonus = sct ? Math.min(Math.max(bonus ?? 0,0),PYTHON_SCT_BONUS_MAX) : 0;
+  const total = Math.min(100,base+appliedBonus);
   if (!attended || best<40) {
     if (total >= (attended?40:35)) return special('I_OP','Complete the OPPE only, or repeat the course',total);
     return special('U','Repeat the course',total);

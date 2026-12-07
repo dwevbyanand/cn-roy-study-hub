@@ -11,6 +11,12 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 
+type StudyLevel =
+  | 'foundation_1'
+  | 'foundation_2'
+  | 'diploma'
+  | 'degree'
+
 type Subject = {
   id: string
   name: string
@@ -18,6 +24,18 @@ type Subject = {
   term: string
   description: string | null
 }
+
+const studyLevels: { value: StudyLevel; label: string }[] = [
+  { value: 'foundation_1', label: 'Foundation Term 1' },
+  { value: 'foundation_2', label: 'Foundation Term 2' },
+  { value: 'diploma', label: 'Diploma' },
+  { value: 'degree', label: 'Degree' },
+]
+
+const programmes = [
+  { value: 'ds', label: 'Data Science and Applications' },
+  { value: 'mg', label: 'Management and Data Science' },
+]
 
 function getErrorMessage(error: unknown): string {
   if (
@@ -31,13 +49,27 @@ function getErrorMessage(error: unknown): string {
   return String(error)
 }
 
+function termLabel(value: string): string {
+  return (
+    studyLevels.find(level => level.value === value)?.label ??
+    value
+  )
+}
+
+function programmeLabel(value: string): string {
+  return (
+    programmes.find(programme => programme.value === value)?.label ??
+    value
+  )
+}
+
 export function StudioSubjects() {
   const [subjects, setSubjects] = useState<Subject[]>([])
   const [editing, setEditing] = useState<Subject | null>(null)
 
   const [name, setName] = useState('')
   const [degree, setDegree] = useState('ds')
-  const [term, setTerm] = useState('foundation_1')
+  const [term, setTerm] = useState<StudyLevel>('foundation_1')
   const [description, setDescription] = useState('')
 
   const [message, setMessage] = useState('Loading subjects...')
@@ -60,7 +92,7 @@ export function StudioSubjects() {
       return
     }
 
-    setSubjects(data || [])
+    setSubjects((data || []) as Subject[])
     setMessage(data?.length ? '' : 'No subjects added yet.')
   }
 
@@ -80,7 +112,7 @@ export function StudioSubjects() {
     setEditing(subject)
     setName(subject.name)
     setDegree(subject.degree)
-    setTerm(subject.term)
+    setTerm(subject.term as StudyLevel)
     setDescription(subject.description || '')
     setMessage('')
 
@@ -167,11 +199,6 @@ export function StudioSubjects() {
     await loadSubjects()
   }
 
-  const termLabel = (value: string) =>
-    value === 'foundation_2'
-      ? 'Foundation Term 2'
-      : 'Foundation Term 1'
-
   return (
     <section className="page">
       <Link to="/studio" className="studio-back">
@@ -182,7 +209,10 @@ export function StudioSubjects() {
       <div className="page-heading">
         <div className="eyebrow">CONTENT MANAGEMENT</div>
         <h1>Manage Subjects</h1>
-        <p>Create and organize Foundation subjects.</p>
+        <p>
+          Create and organize subjects across Foundation, Diploma
+          and Degree levels.
+        </p>
       </div>
 
       <div className="panel">
@@ -195,29 +225,38 @@ export function StudioSubjects() {
               required
               value={name}
               onChange={e => setName(e.target.value)}
-              placeholder="e.g. Mathematics 1"
+              placeholder="e.g. Mathematics for Data Science"
             />
           </label>
 
           <label>
-            Degree
+            Programme
             <select
               value={degree}
               onChange={e => setDegree(e.target.value)}
             >
-              <option value="ds">Data Science and Applications</option>
-              <option value="mg">Management and Data Science</option>
+              {programmes.map(programme => (
+                <option
+                  key={programme.value}
+                  value={programme.value}
+                >
+                  {programme.label}
+                </option>
+              ))}
             </select>
           </label>
 
           <label>
-            Foundation Term
+            Study Level
             <select
               value={term}
-              onChange={e => setTerm(e.target.value)}
+              onChange={e => setTerm(e.target.value as StudyLevel)}
             >
-              <option value="foundation_1">Foundation Term 1</option>
-              <option value="foundation_2">Foundation Term 2</option>
+              {studyLevels.map(level => (
+                <option key={level.value} value={level.value}>
+                  {level.label}
+                </option>
+              ))}
             </select>
           </label>
 
@@ -259,47 +298,47 @@ export function StudioSubjects() {
       <section className="section">
         <h2>Subjects ({subjects.length})</h2>
 
-        <div className="resource-grid">
-          {subjects.map(subject => (
-            <article className="resource-card" key={subject.id}>
-              <BookOpen size={22} />
+        {subjects.length === 0 ? (
+          <p>No subjects added yet.</p>
+        ) : (
+          <div className="resource-grid">
+            {subjects.map(subject => (
+              <article className="resource-card" key={subject.id}>
+                <BookOpen size={22} />
 
-              <h3>{subject.name}</h3>
+                <h3>{subject.name}</h3>
 
-              <p>
-                {subject.degree === 'ds'
-                  ? 'Data Science and Applications'
-                  : 'Management and Data Science'}
-              </p>
+                <p>{programmeLabel(subject.degree)}</p>
 
-              <span className="eyebrow">
-                {termLabel(subject.term)}
-              </span>
+                <span className="eyebrow">
+                  {termLabel(subject.term)}
+                </span>
 
-              {subject.description && (
-                <p>{subject.description}</p>
-              )}
+                {subject.description && (
+                  <p>{subject.description}</p>
+                )}
 
-              <button
-                type="button"
-                className="outline"
-                onClick={() => startEditing(subject)}
-              >
-                <Pencil size={16} />
-                Edit
-              </button>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => startEditing(subject)}
+                >
+                  <Pencil size={16} />
+                  Edit
+                </button>
 
-              <button
-                type="button"
-                className="outline"
-                onClick={() => void deleteSubject(subject)}
-              >
-                <Trash2 size={16} />
-                Delete
-              </button>
-            </article>
-          ))}
-        </div>
+                <button
+                  type="button"
+                  className="outline"
+                  onClick={() => void deleteSubject(subject)}
+                >
+                  <Trash2 size={16} />
+                  Delete
+                </button>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </section>
   )
